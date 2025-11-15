@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="https://i.postimg.cc/Y9pxcgTv/images-removebg-preview.png">
+    <title>Shared Candidates</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='enhanced-styles.css') }}">
+</head>
+<body class="light-theme p-4 md:p-8">
+    <div class="container mx-auto">
+        
+        <div class="flex items-center space-x-2 text-xl font-bold text-white bg-black p-3 rounded-lg mb-8 w-auto inline-block">
+            <img src="https://i.postimg.cc/Dwrs20rL/introlligent-logo.png" alt="Introlligent Logo" class="h-12">
+        </div>
+        
+        <h1 class="text-3xl font-bold text-heading mb-8">Shared Candidate Review</h1>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {% for candidate in candidates %}
+                <div class="share-card-wrapper card-wrapper {{ 'match-high' if (candidate.sections.ats_score | int) >= 80 else 'match-medium' if (candidate.sections.ats_score | int) >= 50 else 'match-low' }}"
+                     data-candidate='{{ candidate | tojson }}'>
+                    <div class="card bg-card card-hover p-6 md:p-8">
+                        <div class="candidate-card-header">
+                            <div class="profile-picture">
+                                <i class="fas fa-user text-3xl text-gray-400"></i>
+                            </div>
+                            <div class="match-score">
+                                <div class="score-value">{{ candidate.sections.ats_score or 'N/A' }}%</div>
+                                <div class="score-label">MATCH</div>
+                            </div>
+                        </div>
+                        <div class="text-center mt-4">
+                            <h3 class="text-2xl font-bold text-heading">{{ candidate.name or 'Unknown Candidate' }}</h3>
+                            <p class="text-sm text-muted">{{ candidate.filename }}</p>
+                        </div>
+                        <div class="candidate-details-list mt-6 space-y-3">
+                            <div class="detail-item">
+                                <i class="fas fa-envelope fa-fw icon-color"></i>
+                                <span>{{ candidate.email or 'No email provided' }}</span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-phone fa-fw icon-color"></i>
+                                <span>{{ candidate.phone or 'No phone provided' }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+            
+            {% if not candidates %}
+                <p class="text-muted col-span-full">No candidates were shared in this link.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div id="modal-container"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const cards = document.querySelectorAll('.share-card-wrapper');
+            cards.forEach(card => {
+                card.addEventListener('click', () => {
+                    try {
+                        // 1. Get the candidate's data from the data-candidate attribute
+                        const candidateData = JSON.parse(card.dataset.candidate);
+                        // 2. Call the modal function (defined below)
+                        showCandidateDetailModal(candidateData);
+                    } catch (e) {
+                        console.error('Could not parse candidate data', e, card.dataset.candidate);
+                    }
+                });
+            });
+        });
+
+        // --- Functions Copied from scripts.js ---
+
+        const modalContainer = document.getElementById('modal-container');
+
+        function closeModal() {
+            if (modalContainer) {
+                modalContainer.innerHTML = '';
+            }
+        }
+
+        function showCandidateDetailModal(candidate) {
+            if (!modalContainer) return;
+
+            // This is the modal HTML from your scripts.js, but with the
+            // "header-actions" (Accept/Reject buttons) DIV removed.
+            modalContainer.innerHTML = `
+            <div class="modal-overlay-full modal-overlay-animated">
+            <div class="modal-content-full modal-content-animated">
+            <button class="modal-close-btn" onclick="closeModal()"><i class="fas fa-times"></i></button>
+            <div class="modal-header-full">
+            <div class="profile-picture-large">
+            <i class="fas fa-user text-4xl text-gray-500"></i>
+            </div>
+            <div class="candidate-info-header">
+            <h2 class="text-3xl font-bold text-heading">${candidate.name || 'Unknown Candidate'}</h2>
+            <p class="text-body">${candidate.email || 'No email'}</p>
+            </div>
+            </div>
+            <div class="modal-body-full">
+            <div class="tabs-full">
+            <button class="tab-button active" data-tab="info"><i class="fas fa-user-circle mr-2"></i>Basic Info</button>
+            <button class="tab-button" data-tab="strengths"><i class="fas fa-bullseye mr-2"></i>Strengths & Weaknesses</button>
+            <button class="tab-button" data-tab="summary"><i class="fas fa-file-alt mr-2"></i>Summary & Justification</button>
+            <button class="tab-button" data-tab="recommendation"><i class="fas fa-star mr-2"></i>Recommendation</button>
+            <button class="tab-button" data-tab="interview"><i class="fas fa-question-circle mr-2"></i>Interview Qs</button>
+            </div>
+            <div class="tab-content-pane-full">
+            </div>
+            </div>
+            </div>
+            </div>
+            `;
+
+            const tabsContainer = modalContainer.querySelector('.tabs-full');
+            const contentContainer = modalContainer.querySelector('.tab-content-pane-full');
+
+            contentContainer.innerHTML = renderTabContent('info', candidate);
+
+            tabsContainer.addEventListener('click', (e) => {
+                const tabButton = e.target.closest('.tab-button');
+                if (!tabButton) return;
+
+                tabsContainer.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+                tabButton.classList.add('active');
+
+                const tabName = tabButton.dataset.tab;
+                contentContainer.innerHTML = renderTabContent(tabName, candidate);
+            });
+        }
+
+        function renderTabContent(tabName, candidate) {
+            // This function is identical to the one in your scripts.js
+            switch (tabName) {
+                case 'info':
+                    let basicInfoContent = candidate.sections.basic_info || '';
+                    let basicInfoHtml = '';
+                    if (basicInfoContent) {
+                        const lines = basicInfoContent.split('\n');
+                        const filteredLines = lines
+                            .map(line => {
+                                let cleanLine = line.trim();
+                                if (cleanLine.startsWith('-')) cleanLine = cleanLine.substring(1).trim();
+                                cleanLine = cleanLine.replace(/\*\*/g, '');
+                                return cleanLine;
+                            })
+                            .filter(line => {
+                                const checkLine = line.toLowerCase();
+                                return !checkLine.startsWith('name:') && 
+                                    !checkLine.startsWith('email:') && 
+                                    !checkLine.startsWith('phone:') &&
+                                    line.trim() !== '';
+                            })
+                            .map(line => line.replace(/^(.*?):/gm, '<strong>$1:</strong>'));
+                        
+                        let cleanedInfo = filteredLines.join('\n').trim();
+                        if (cleanedInfo) {
+                            basicInfoHtml = `
+                                <h4 class="text-heading mt-6 font-bold">Basic Info Summary</h4>
+                                <div class="prose">${formatTextWithMarkdown(cleanedInfo)}</div>
+                            `;
+                        }
+                    }
+                    return `
+                <div class="prose max-w-none">
+                <h4 class="text-heading">Candidate Details</h4>
+                <p><strong>Name:</strong> ${candidate.name || 'Not available'}</p>
+                <p><strong>Email:</strong> ${candidate.email || 'Not available'}</p>
+                <p><strong>Phone:</strong> ${candidate.phone || 'Not available'}</p>
+                <h4 class="text-heading mt-6">Email Metadata</h4>
+                <p><strong>Sender:</strong> ${candidate.sender || 'Unknown'}</p>
+                <p><strong>Subject:</strong> ${candidate.subject || 'N/A'}</p>
+                <p><strong>Filename:</strong> ${candidate.filename}</p>
+                ${basicInfoHtml}
+                </div>
+                `;
+                case 'strengths':
+                    return `
+                <div class="prose max-w-none">
+                <h4 class="text-heading">Strengths</h4>
+                ${renderStrengths(candidate.sections.strengths_weaknesses)}
+                <h4 class="text-heading mt-6">Weaknesses</h4>
+                ${renderWeaknesses(candidate.sections.strengths_weaknesses)}
+                </div>
+                `;
+                case 'summary':
+                    const hrSummaryProcessed = processTextForSingleBoxBullets(candidate.sections.hr_summary, 'var(--blue-500)');
+                    const justificationProcessed = processTextForSingleBoxBullets(candidate.sections.justification, 'var(--blue-500)');
+                    return `
+                    <div class="prose max-w-none">
+                        <h4 class="text-heading font-bold">HR Summary</h4>
+                        <div class="space-y-4">
+                            <div class="strength-item">
+                                ${formatTextWithMarkdown(hrSummaryProcessed)}
+                            </div>
+                        </div>
+                        <h4 class="text-heading mt-6 font-bold">Justification</h4>
+                        <div class="space-y-4">
+                            <div class="strength-item">
+                                ${formatTextWithMarkdown(justificationProcessed)}
+                            </div>
+                        </div>
+                    </div>
+                    `;
+                case 'recommendation':
+                    const rawText = candidate.sections.recommendation || '';
+                    const sections = rawText.split(/(?=Why Select This Candidate|Why This Candidate not Suitable|Additional Future Potential)/i);
+                    let html = '';
+                    for (const section of sections) {
+                        const trimmedSection = section.trim().replace(/\*\*/g, '');
+                        if (trimmedSection === '') continue;
+                        const parts = trimmedSection.split(':');
+                        const headingText = parts[0].trim();
+                        const contentText = parts.slice(1).join(':').trim();
+                        html += `<h4 class="text-heading font-bold mt-6">${headingText}</h4>`;
+                        const processedContent = processTextForSingleBoxBullets(contentText, 'var(--primary-orange)');
+                        html += `<div class="space-y-4">
+                                    <div class="max-w-none p-4 rounded-xl recommendation-section">
+                                        ${formatTextWithMarkdown(processedContent)}
+                                    </div>
+                                 </div>`;
+                    }
+                    return `<div class="prose max-w-none">${html}</div>`;
+                case 'interview':
+                    return `
+                <div class="prose max-w-none">
+                ${parseInterviewQuestions(candidate.sections.interview_questions)}
+                </div>
+                `;
+                default:
+                    return '';
+            }
+        }
+
+        function formatTextWithMarkdown(text) {
+            if (!text) return '';
+            text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>'); 
+            text = text.replace(/^- (.*$)/gm, '<li>$1</li>');
+            text = text.replace(/(<li>.*?<\/li>)+/gs, '<ul>$&</ul>');
+            text = text.replace(/\n/g, '<br>');
+            return text;
+        }
+
+        function renderStrengths(text) {
+            if (!text) return '<p class="text-muted">No strengths provided.</p>';
+            let html = '';
+            const strengths = text.split('- **Weakness:**')[0].split('- **Strength:**').slice(1);
+            if (strengths.length > 0) {
+                strengths.forEach(strength => {
+                html += `
+                <div class="strength-item">
+                <i class="fas fa-plus-circle mr-2 text-blue-500"></i>
+                <span>${formatTextWithMarkdown(strength)}</span>
+                </div>
+                `;
+                });
+            } else {
+                return `<p class="text-muted">No strengths provided.</p>`;
+            }
+            return html;
+        }
+
+        function renderWeaknesses(text) {
+            if (!text) return '<p class="text-muted">No weaknesses provided.</p>';
+            let html = '';
+            const weaknesses = text.split('- **Weaknaess:**').slice(1);
+            if (weaknesses.length > 0) {
+                weaknesses.forEach(weakness => {
+                html += `
+                <div class="weakness-item">
+                <i class="fas fa-minus-circle mr-2 text-orange-500"></i>
+                <span>${formatTextWithMarkdown(weakness)}</span>
+                </div>
+                `;
+                });
+            } else {
+                return `<p class="text-muted">No weaknesses provided.</p>`;
+            }
+            return html;
+        }
+
+        function parseInterviewQuestions(text) {
+            if (!text) return '<p class="text-muted">No interview questions provided.</p>';
+            const allItems = text.split(/\d+\.\s/).filter(q => q.trim() !== '');
+            const questions = allItems.slice(1); 
+            let html = '';
+            questions.forEach((question, index) => {
+                const parts = question.split('\n').map(p => p.trim()).filter(p => p);
+                const questionText = parts[0] ? parts[0].trim() : '';
+                let matchLevel = '';
+                let explanation = '';
+                parts.forEach(part => {
+                    if (part.startsWith('- Match level:')) {
+                        matchLevel = part.replace('- Match level:', '').trim();
+                    } else if (part.startsWith('- Explanation:')) {
+                        explanation = part.replace('- Explanation:', '').trim();
+                    }
+                });
+                const formattedQuestionText = formatTextWithMarkdown(questionText);
+                html += `
+                <div class="question-item bg-card p-4 rounded-lg mb-3 border border-gray-400 dark:border-gray-700">
+                    <p class="text-heading">
+                        <strong>${index + 1}.</strong> <strong>${formattedQuestionText}</strong>
+                    </p>
+                    ${matchLevel ? `<div class="mt-2 text-sm"><strong>Match level:</strong> ${matchLevel}</div>` : ''}
+                    ${explanation ? `<div class="mt-2 text-sm"><strong>Explanation:</strong> ${explanation}</div>` : ''}
+                </div>
+                `;
+            });
+            return html;
+        }
+
+        function processTextForSingleBoxBullets(text, iconColorVar = 'var(--blue-500)') {
+            if (!text || text.trim() === '') return '<p class="text-muted">No data provided.</p>';
+            let points = [];
+            const cleanedText = text.replace(/^\*\*/, '').trim();
+            if (cleanedText.includes('\n')) {
+                points = cleanedText.split('\n');
+            } else {
+                points = cleanedText.split(/(?<=[.?!])\s+/);
+            }
+            const subHeadings = [
+                'Growth Consistency:', 'Career Trajectory:', 'Expertise Depth:',
+                'Problem-Solving/Innovation:', 'Risk Indicators:', 'Leadership/Influence:',
+                'Adaptability/Resilience:'
+            ];
+            return points
+                .filter(line => line.trim() !== '')
+                .map(line => {
+                    let cleanLine = line.trim();
+                    let isSubHeading = false;
+                    
+                    // --- FIX #2: Corrected 'subHeadBings' to 'subHeadings' ---
+                    for (const sub of subHeadings) { 
+                        if (cleanLine.startsWith(sub)) {
+                            isSubHeading = true;
+                            break;
+                        }
+                    }
+                    if (cleanLine.startsWith('-')) {
+                        cleanLine = cleanLine.substring(1).trim();
+                    }
+                    if (isSubHeading) {
+                        return `<span class="font-bold text-heading">${cleanLine}</span>`;
+                    } else {
+                        // --- FIX #3: Corrected 'class"' to 'class="' ---
+                        return `<i class="fas fa-play mr-2" style="color: ${iconColorVar}"></i> <span>${cleanLine}</span>`;
+                    }
+                })
+                .join('\n\n');
+        }
+    </script>
+</body>
+</html>
